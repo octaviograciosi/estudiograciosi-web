@@ -166,6 +166,7 @@ SCRIPT = """<script>
   var ban = document.querySelector('[data-banners]');
   if (ban) {
     var pista = ban.querySelector('[data-desliza]'), slides = ban.querySelectorAll('.banner'), barra = ban.querySelector('.barra i');
+    var alCambiar = null;
     var actual = -1, token = 0, aviso = { mouse: false, foco: false, toque: false, oculto: false, fuera: false };
     var preparar = function (h) {
       if (h._chars) return h._chars;
@@ -206,6 +207,7 @@ SCRIPT = """<script>
       if (vieja) setTimeout(function () { if (vieja !== slides[actual]) vieja.classList.remove('activo'); }, 800);
       slides[n].classList.add('activo');
       if (anim) { tipear(slides[n]); reiniciarBarra(); }
+      if (alCambiar) alCambiar();
     };
     var ir = function (n, suave) {
       pista.scrollTo({ left: n * pista.clientWidth, behavior: suave && !quieto.matches ? 'smooth' : 'auto' });
@@ -249,43 +251,165 @@ SCRIPT = """<script>
     window.addEventListener('scroll', function () { if (!esperando) { esperando = true; requestAnimationFrame(medir); } }, { passive: true });
     medir();
   }
-  // Banners: un haz de luz muy tenue, del tamaño del cursor, que deja un rastro corto como un reflejo sobre mármol
-  // (solo con mouse y sin reducir movimiento)
+  // Banners: efecto del mouse (solo con mouse y sin reducir movimiento). Hay tres para elegir: tinta, profundidad y vidrio empañado.
   if (ban && anim && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
     var lienzos = [].map.call(slides, function (s) {
       var c = document.createElement('canvas'); c.className = 'rastro'; c.setAttribute('aria-hidden', 'true');
       s.insertBefore(c, s.querySelector('.texto')); return c;
     });
-    var pts = [], raf = 0, VIDA = 620, ultimo = null;
-    var pintar = function (ahora) {
-      raf = 0;
-      var c = lienzos[actual], r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    var dpr1 = Math.min(window.devicePixelRatio || 1, 2);
+    var medir = function (c, k) {
+      var r = c.getBoundingClientRect(), w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-      var ctx = c.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
-      pts = pts.filter(function (p) { return ahora - p.t < VIDA && p.c === c; });
-      pts.forEach(function (p) {
-        var edad = (ahora - p.t) / VIDA, a = (1 - edad) * (1 - edad), rad = 20 - 11 * edad;
-        var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-        g.addColorStop(0, 'rgba(255,255,255,' + (0.26 * a).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, 6.2832); ctx.fill();
-      });
-      if (pts.length) raf = requestAnimationFrame(pintar); else ctx.clearRect(0, 0, r.width, r.height);
+      return r;
     };
-    ban.addEventListener('mousemove', function (e) {
-      var c = lienzos[actual], r = c.getBoundingClientRect(), t = performance.now();
-      var x = e.clientX - r.left, y = e.clientY - r.top;
-      if (ultimo && ultimo.c === c) {   // rellena el trayecto para que el rastro sea continuo
-        var dx = x - ultimo.x, dy = y - ultimo.y, n = Math.min(Math.floor(Math.hypot(dx, dy) / 7), 12);
-        for (var i = 1; i <= n; i++) pts.push({ x: ultimo.x + dx * i / (n + 1), y: ultimo.y + dy * i / (n + 1), t: t, c: c });
-      }
-      ultimo = { x: x, y: y, c: c };
-      pts.push({ x: x, y: y, t: t, c: c });
-      if (pts.length > 70) pts.splice(0, pts.length - 70);
-      if (!raf) raf = requestAnimationFrame(pintar);
-    }, { passive: true });
-    ban.addEventListener('mouseleave', function () { ultimo = null; });
+    var limpiarTodo = function () { lienzos.forEach(function (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); c.style.opacity = ''; }); };
+    var efectos = {};
+    efectos.ninguno = { on: function () {}, off: function () {}, mover: function () {}, salir: function () {} };
+
+    // 1) Tinta: un trazo fino de pluma estilográfica, azul marino, que se afina con la velocidad y se va borrando
+    efectos.tinta = (function () {
+      var segs = [], raf = 0, ult = null, VIDA = 1700;
+      var pintar = function (ahora) {
+        raf = 0;
+        var c = lienzos[actual], r = medir(c, dpr1), ctx = c.getContext('2d');
+        ctx.setTransform(dpr1, 0, 0, dpr1, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+        segs = segs.filter(function (q) { return ahora - q.t < VIDA && q.c === c; });
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        segs.forEach(function (q) {
+          var e = (ahora - q.t) / VIDA, a = Math.pow(1 - e, 1.25);
+          ctx.strokeStyle = 'rgba(16,40,77,' + (0.84 * a).toFixed(3) + ')'; ctx.lineWidth = q.w * (1 - 0.35 * e);
+          ctx.beginPath(); ctx.moveTo(q.x0, q.y0); ctx.quadraticCurveTo(q.cx, q.cy, q.x1, q.y1); ctx.stroke();
+        });
+        if (segs.length) raf = requestAnimationFrame(pintar);
+      };
+      return {
+        on: function () {},
+        off: function () { segs = []; ult = null; limpiarTodo(); },
+        salir: function () { ult = null; },
+        mover: function (e) {
+          var c = lienzos[actual], r = c.getBoundingClientRect(), t = performance.now(), x = e.clientX - r.left, y = e.clientY - r.top;
+          if (ult && ult.c === c) {
+            var d = Math.hypot(x - ult.x, y - ult.y), v = d / Math.max(t - ult.t, 1);
+            var w = 0.8 + 3.7 / (1 + v * 1.8); w = 0.6 * ult.w + 0.4 * w;   // más rápido, más fino
+            var m = { x: (ult.x + x) / 2, y: (ult.y + y) / 2 };
+            segs.push({ x0: ult.m.x, y0: ult.m.y, cx: ult.x, cy: ult.y, x1: m.x, y1: m.y, w: w, t: t, c: c });
+            if (segs.length > 140) segs.splice(0, segs.length - 140);
+            ult = { x: x, y: y, t: t, w: w, c: c, m: m };
+          } else { ult = { x: x, y: y, t: t, w: 2.6, c: c, m: { x: x, y: y } }; }
+          if (!raf) raf = requestAnimationFrame(pintar);
+        }
+      };
+    })();
+
+    // 2) Profundidad: la foto y el texto se mueven apenas en sentido contrario y una luz suave de museo sigue al cursor
+    efectos.profundidad = (function () {
+      var obj = { x: 0, y: 0 }, cur = { x: 0, y: 0 }, luz = { x: 0, y: 0, mx: 0, my: 0, k: 0, ko: 0 }, raf = 0, previa = -1;
+      var poner = function (s, a, b, c2, d) {
+        s.style.setProperty('--px', a.toFixed(2) + 'px'); s.style.setProperty('--py', b.toFixed(2) + 'px');
+        s.style.setProperty('--tx', c2.toFixed(2) + 'px'); s.style.setProperty('--ty', d.toFixed(2) + 'px');
+      };
+      var bucle = function () {
+        raf = 0;
+        if (previa !== actual) { if (previa >= 0) poner(slides[previa], 0, 0, 0, 0); previa = actual; }
+        cur.x += (obj.x - cur.x) * 0.09; cur.y += (obj.y - cur.y) * 0.09;
+        poner(slides[actual], -cur.x * 7, -cur.y * 4, cur.x * 3, cur.y * 2);
+        luz.k += (luz.ko - luz.k) * 0.08; luz.x += (luz.mx - luz.x) * 0.14; luz.y += (luz.my - luz.y) * 0.14;
+        var c = lienzos[actual], r = medir(c, 1), ctx = c.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, c.width, c.height);
+        if (luz.k > 0.01) {
+          ctx.fillStyle = 'rgba(11,27,54,' + (0.12 * luz.k).toFixed(3) + ')'; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.globalCompositeOperation = 'destination-out';
+          var g = ctx.createRadialGradient(luz.x, luz.y, 0, luz.x, luz.y, 300);
+          g.addColorStop(0, 'rgba(0,0,0,' + luz.k.toFixed(3) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.globalCompositeOperation = 'source-over';
+          var g2 = ctx.createRadialGradient(luz.x, luz.y, 0, luz.x, luz.y, 190);
+          g2.addColorStop(0, 'rgba(255,255,255,' + (0.14 * luz.k).toFixed(3) + ')'); g2.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g2; ctx.fillRect(0, 0, c.width, c.height);
+        }
+        var activo = Math.abs(obj.x - cur.x) > 0.002 || Math.abs(obj.y - cur.y) > 0.002 || luz.k > 0.01 || luz.ko > 0;
+        if (activo) raf = requestAnimationFrame(bucle);
+      };
+      return {
+        on: function () {},
+        off: function () { slides.forEach(function (s) { poner(s, 0, 0, 0, 0); }); previa = -1; limpiarTodo(); obj.x = obj.y = cur.x = cur.y = luz.k = luz.ko = 0; },
+        salir: function () { obj.x = obj.y = 0; luz.ko = 0; if (!raf) raf = requestAnimationFrame(bucle); },
+        mover: function (e) {
+          var r = lienzos[actual].getBoundingClientRect();
+          obj.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+          obj.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+          luz.mx = e.clientX - r.left; luz.my = e.clientY - r.top; luz.ko = 1;
+          if (luz.k < 0.02) { luz.x = luz.mx; luz.y = luz.my; }
+          if (!raf) raf = requestAnimationFrame(bucle);
+        }
+      };
+    })();
+
+    // 3) Vidrio empañado: una neblina suave cubre la foto; el mouse la limpia y vuelve despacio
+    efectos.vidrio = (function () {
+      var est = [], raf = 0, ult = null, activo = 0, cuadro = 0;
+      var construir = function (i) {
+        var s = slides[i], img = s.querySelector('img'), c = lienzos[i];
+        if (!img.complete || !img.naturalWidth) { img.addEventListener('load', function () { est[i] = null; if (nombreEf === 'vidrio' && i === actual) dibujar(); }, { once: true }); return null; }
+        var r = medir(c, 1), cw = c.width, ch = c.height, nb = document.createElement('canvas'); nb.width = cw; nb.height = ch;
+        var x = nb.getContext('2d'), p = getComputedStyle(img).objectPosition.split(' '), px = parseFloat(p[0]) / 100, py = parseFloat(p[1]) / 100;
+        var esc = Math.max(cw / img.naturalWidth, ch / img.naturalHeight), dw = img.naturalWidth * esc, dh = img.naturalHeight * esc;
+        x.filter = 'blur(9px) brightness(1.07) saturate(.8)';
+        x.drawImage(img, (cw - dw) * px, (ch - dh) * py, dw, dh);
+        x.filter = 'none'; x.fillStyle = 'rgba(255,255,255,0.16)'; x.fillRect(0, 0, cw, ch);
+        var m = document.createElement('canvas'); m.width = Math.ceil(cw / 4); m.height = Math.ceil(ch / 4);
+        var mx = m.getContext('2d'); mx.fillStyle = '#000'; mx.fillRect(0, 0, m.width, m.height);
+        est[i] = { nb: nb, m: m, w: cw, h: ch }; return est[i];
+      };
+      var dibujar = function () {
+        var e = est[actual] || construir(actual); if (!e) return;
+        var c = lienzos[actual], ctx = c.getContext('2d');
+        c.style.opacity = '0.66';
+        ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, c.width, c.height);
+        ctx.drawImage(e.nb, 0, 0);
+        ctx.globalCompositeOperation = 'destination-in'; ctx.imageSmoothingEnabled = true; ctx.drawImage(e.m, 0, 0, c.width, c.height);
+        ctx.globalCompositeOperation = 'source-over';
+      };
+      var bucle = function (ahora) {
+        raf = 0; var e = est[actual]; if (!e) return;
+        var mx = e.m.getContext('2d');
+        cuadro++;
+        if (cuadro % 5 === 0) { mx.globalCompositeOperation = 'source-over'; mx.fillStyle = 'rgba(0,0,0,0.07)'; mx.fillRect(0, 0, e.m.width, e.m.height); }
+        dibujar();
+        if (ahora - activo < 6000) raf = requestAnimationFrame(bucle);
+      };
+      return {
+        on: function () { dibujar(); },
+        cambio: function () { est[actual] = est[actual] || null; dibujar(); },
+        off: function () { est = []; ult = null; limpiarTodo(); },
+        salir: function () { ult = null; },
+        mover: function (ev) {
+          var c = lienzos[actual], r = c.getBoundingClientRect(), e = est[actual] || construir(actual); if (!e) return;
+          var k = e.m.width / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, mx = e.m.getContext('2d');
+          mx.globalCompositeOperation = 'destination-out'; mx.strokeStyle = 'rgba(0,0,0,0.5)'; mx.lineCap = 'round'; mx.lineWidth = 78 * k;
+          mx.beginPath(); mx.moveTo(ult ? ult.x : x, ult ? ult.y : y); mx.lineTo(x, y); mx.stroke();
+          ult = { x: x, y: y }; activo = performance.now();
+          if (!raf) raf = requestAnimationFrame(bucle);
+        }
+      };
+    })();
+
+    var nombreEf = 'ninguno', actualEf = efectos.ninguno;
+    var elegir = function (n) {
+      actualEf.off(); nombreEf = efectos[n] ? n : 'ninguno'; actualEf = efectos[nombreEf];
+      ban.classList.toggle('ef-prof', nombreEf === 'profundidad'); ban.classList.toggle('ef-vid', nombreEf === 'vidrio');
+      alCambiar = actualEf.cambio || null; actualEf.on();
+      document.querySelectorAll('[data-ef]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-ef') === nombreEf)); });
+      if (__VISTA_PREVIA__) { try { localStorage.setItem('efecto-banner', nombreEf); } catch (e) {} }
+    };
+    ban.addEventListener('mousemove', function (e) { actualEf.mover(e); }, { passive: true });
+    ban.addEventListener('mouseleave', function () { actualEf.salir(); });
+    window.addEventListener('resize', function () { if (nombreEf === 'vidrio') { efectos.vidrio.off(); efectos.vidrio.on(); } });
+    document.querySelectorAll('[data-ef]').forEach(function (b) { b.addEventListener('click', function () { elegir(b.getAttribute('data-ef')); }); });
+    var inicial = '__EFECTO__';
+    if (__VISTA_PREVIA__) { try { inicial = localStorage.getItem('efecto-banner') || 'tinta'; } catch (e) { inicial = 'tinta'; } }
+    elegir(inicial);
   }
   // Secciones: aparición suave al bajar, una sola vez
   var revs = document.querySelectorAll('.rev');
@@ -302,11 +426,19 @@ SCRIPT = """<script>
 </script>"""
 
 
+# Efecto del mouse sobre los banners que queda en el sitio publicado: ninguno, tinta, profundidad o vidrio
+EFECTO_INICIAL = "ninguno"
+
+SELECTOR_HTML = '''<div class="sel-efecto" role="group" aria-label="Efecto del mouse (solo en la vista previa)"><span>Efecto del mouse</span><button type="button" data-ef="ninguno" aria-pressed="false">Ninguno</button><button type="button" data-ef="tinta" aria-pressed="false">Tinta</button><button type="button" data-ef="profundidad" aria-pressed="false">Profundidad</button><button type="button" data-ef="vidrio" aria-pressed="false">Vidrio empañado</button></div>
+'''
+
+
 # Activa las animaciones solo si la persona no pidió reducir el movimiento; si el script principal falla, las desactiva a los 4 s
 HEAD_ANIM = '''<script>(function (d) { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("anim"); setTimeout(function () { if (!window.__animOk) d.classList.remove("anim"); }, 4000); } })(document.documentElement);</script>'''
 
 
 def documento(ruta, titulo, descripcion, cuerpo):
+    SELECTOR = SELECTOR_HTML if (not FINAL and ruta == "/") else ""
     revision = "" if FINAL else '<div class="revision"><div class="contenedor">Versión 1 · Vista previa del estilo nuevo. Borrador, no publicado.</div></div>\n'
     canonica = DOMINIO + ("/" if ruta == "/" else ruta + "/")
     return f"""<!doctype html>
@@ -341,7 +473,7 @@ def documento(ruta, titulo, descripcion, cuerpo):
 {cuerpo}
 </main>
 {pie()}
-{SCRIPT}
+{SELECTOR}{SCRIPT.replace('__EFECTO__', EFECTO_INICIAL).replace('__VISTA_PREVIA__', 'false' if FINAL else 'true')}
 </body>
 </html>
 """
