@@ -187,3 +187,7 @@
 ## 2026-12-28
 
 - Publicada la etapa 2 de animaciones: trazo de tinta del mouse en los banners, encabezado que se achica con efecto vidrio al bajar, subrayado del menú que crece y mapa de cobertura que se enciende desde Chaco. Se corrigió además el logo, que ahora tiene fondo transparente.
+
+## 2026-12-29
+
+- Se saca el trazo de tinta del mouse sobre los banners, a pedido de Octavio. Quedan el resto de las animaciones (título tipeado, zoom lento y barra de progreso, tarjetas, aparición al bajar, encabezado con vidrio, subrayado del menú y mapa que se enciende).

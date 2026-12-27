@@ -249,60 +249,6 @@ SCRIPT = """<script>
     window.addEventListener('scroll', function () { if (!esperando) { esperando = true; requestAnimationFrame(medirScroll); } }, { passive: true });
     medirScroll();
   }
-  // Banners: el mouse deja un trazo fino de tinta que se borra solo (solo con mouse y sin reducir movimiento)
-  if (ban && anim && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    var lienzos = [].map.call(slides, function (s) {
-      var c = document.createElement('canvas'); c.className = 'rastro'; c.setAttribute('aria-hidden', 'true');
-      s.insertBefore(c, s.querySelector('.texto')); return c;
-    });
-    var dpr1 = Math.min(window.devicePixelRatio || 1, 2);
-    var medir = function (c, k) {
-      var r = c.getBoundingClientRect(), w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
-      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-      return r;
-    };
-    var limpiarTodo = function () { lienzos.forEach(function (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); }); };
-    var efectos = {};
-
-    // Tinta: un trazo fino de pluma estilográfica, azul marino, que se afina con la velocidad y se va borrando
-    efectos.tinta = (function () {
-      var segs = [], raf = 0, ult = null, VIDA = 1700;
-      var pintar = function (ahora) {
-        raf = 0;
-        var c = lienzos[actual], r = medir(c, dpr1), ctx = c.getContext('2d');
-        ctx.setTransform(dpr1, 0, 0, dpr1, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
-        segs = segs.filter(function (q) { return ahora - q.t < VIDA && q.c === c; });
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        segs.forEach(function (q) {
-          var e = (ahora - q.t) / VIDA, a = Math.pow(1 - e, 1.25);
-          ctx.strokeStyle = 'rgba(16,40,77,' + (0.84 * a).toFixed(3) + ')'; ctx.lineWidth = q.w * (1 - 0.35 * e);
-          ctx.beginPath(); ctx.moveTo(q.x0, q.y0); ctx.quadraticCurveTo(q.cx, q.cy, q.x1, q.y1); ctx.stroke();
-        });
-        if (segs.length) raf = requestAnimationFrame(pintar);
-      };
-      return {
-        on: function () {},
-        off: function () { segs = []; ult = null; limpiarTodo(); },
-        salir: function () { ult = null; },
-        mover: function (e) {
-          var c = lienzos[actual], r = c.getBoundingClientRect(), t = performance.now(), x = e.clientX - r.left, y = e.clientY - r.top;
-          if (ult && ult.c === c) {
-            var d = Math.hypot(x - ult.x, y - ult.y), v = d / Math.max(t - ult.t, 1);
-            var w = 0.8 + 3.7 / (1 + v * 1.8); w = 0.6 * ult.w + 0.4 * w;   // más rápido, más fino
-            var m = { x: (ult.x + x) / 2, y: (ult.y + y) / 2 };
-            segs.push({ x0: ult.m.x, y0: ult.m.y, cx: ult.x, cy: ult.y, x1: m.x, y1: m.y, w: w, t: t, c: c });
-            if (segs.length > 140) segs.splice(0, segs.length - 140);
-            ult = { x: x, y: y, t: t, w: w, c: c, m: m };
-          } else { ult = { x: x, y: y, t: t, w: 2.6, c: c, m: { x: x, y: y } }; }
-          if (!raf) raf = requestAnimationFrame(pintar);
-        }
-      };
-    })();
-
-    efectos.tinta.on();
-    ban.addEventListener('mousemove', function (e) { efectos.tinta.mover(e); }, { passive: true });
-    ban.addEventListener('mouseleave', function () { efectos.tinta.salir(); });
-  }
   // Secciones: aparición suave al bajar, una sola vez
   var revs = document.querySelectorAll('.rev');
   if (!anim || !('IntersectionObserver' in window)) {
