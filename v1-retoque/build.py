@@ -236,6 +236,56 @@ SCRIPT = """<script>
     ban.classList.add('lista');
     activar(0);
   }
+  // Encabezado: al bajar se achica un poco y queda con un leve efecto vidrio (con histéresis para que no parpadee)
+  var enc = document.querySelector('.encabezado');
+  if (enc && anim) {
+    var chico = false, esperando = false;
+    var medir = function () {
+      esperando = false;
+      var y = window.scrollY;
+      if (!chico && y > 70) { chico = true; enc.classList.add('reducido'); }
+      else if (chico && y < 20) { chico = false; enc.classList.remove('reducido'); }
+    };
+    window.addEventListener('scroll', function () { if (!esperando) { esperando = true; requestAnimationFrame(medir); } }, { passive: true });
+    medir();
+  }
+  // Banners: rastro de luz tenue que sigue al mouse, como un reflejo sobre mármol (solo con mouse y sin reducir movimiento)
+  if (ban && anim && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    var lienzos = [].map.call(slides, function (s) {
+      var c = document.createElement('canvas'); c.className = 'rastro'; c.setAttribute('aria-hidden', 'true');
+      s.insertBefore(c, s.querySelector('.texto')); return c;
+    });
+    var pts = [], raf = 0, VIDA = 850, ultimo = null;
+    var pintar = function (ahora) {
+      raf = 0;
+      var c = lienzos[actual], r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      var ctx = c.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+      pts = pts.filter(function (p) { return ahora - p.t < VIDA && p.c === c; });
+      pts.forEach(function (p) {
+        var edad = (ahora - p.t) / VIDA, a = (1 - edad) * (1 - edad), rad = 70 - 38 * edad;
+        var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
+        g.addColorStop(0, 'rgba(255,255,255,' + (0.34 * a).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, 6.2832); ctx.fill();
+      });
+      if (pts.length) raf = requestAnimationFrame(pintar); else ctx.clearRect(0, 0, r.width, r.height);
+    };
+    ban.addEventListener('mousemove', function (e) {
+      var c = lienzos[actual], r = c.getBoundingClientRect(), t = performance.now();
+      var x = e.clientX - r.left, y = e.clientY - r.top;
+      if (ultimo && ultimo.c === c) {   // rellena el trayecto para que el rastro sea continuo
+        var dx = x - ultimo.x, dy = y - ultimo.y, n = Math.min(Math.floor(Math.hypot(dx, dy) / 14), 8);
+        for (var i = 1; i <= n; i++) pts.push({ x: ultimo.x + dx * i / (n + 1), y: ultimo.y + dy * i / (n + 1), t: t, c: c });
+      }
+      ultimo = { x: x, y: y, c: c };
+      pts.push({ x: x, y: y, t: t, c: c });
+      if (pts.length > 80) pts.splice(0, pts.length - 80);
+      if (!raf) raf = requestAnimationFrame(pintar);
+    }, { passive: true });
+    ban.addEventListener('mouseleave', function () { ultimo = null; });
+  }
   // Secciones: aparición suave al bajar, una sola vez
   var revs = document.querySelectorAll('.rev');
   if (!anim || !('IntersectionObserver' in window)) {
@@ -354,13 +404,20 @@ BANNERS = [
      "Contacto", "/contacto"),
 ]
 
+ORDEN_MAPA = ["Chaco", "Formosa", "Corrientes", "Misiones", "Santa Fe", "Córdoba"]
+
+
 def mapa_provincias():
     """Mapa de Argentina con las provincias de estudio.json resaltadas (contornos de Natural Earth, dominio público)."""
     mapa = json.loads((RAIZ / "src" / "mapa-provincias.json").read_text(encoding="utf-8"))
     nombres = [p["nombre"] for p in DATOS["provincias"]]
     ancho, alto = mapa["caja"][2], mapa["caja"][3]
+    # las provincias se encienden una por una, empezando por Chaco (el orden solo afecta a la animación)
+    orden = [n for n in ORDEN_MAPA if n in nombres] + [n for n in nombres if n not in ORDEN_MAPA]
+    demora = {n: f"{i * 0.18:.2f}s" for i, n in enumerate(orden)}
     capas = "".join(
-        f'<path class="{"prov activa" if n in nombres else "prov"}" d="{g["d"]}"/>' for n, g in mapa["provincias"].items()
+        (f'<path class="prov activa" style="--d:{demora[n]}" d="{g["d"]}"/>' if n in nombres else f'<path class="prov" d="{g["d"]}"/>')
+        for n, g in mapa["provincias"].items()
     )
     # rótulos en una columna a la derecha, unidos al centro de cada provincia por una línea fina
     activas = sorted(((mapa["provincias"][n]["centro"], n) for n in nombres if n in mapa["provincias"]), key=lambda t: t[0][1])
@@ -368,9 +425,10 @@ def mapa_provincias():
     for (cx, cy), nombre in activas:
         y = max(cy, ys[-1] + 80) if ys else cy
         ys.append(y)
-        rotulos += (f'<line class="guia" x1="{cx:.0f}" y1="{cy:.0f}" x2="{ancho + 40:.0f}" y2="{y:.0f}"/>'
-                    f'<circle class="punto" cx="{cx:.0f}" cy="{cy:.0f}" r="9"/>'
-                    f'<text class="rotulo" x="{ancho + 56:.0f}" y="{y + 15:.0f}">{esc(nombre)}</text>')
+        d = f' style="--d:{demora[nombre]}"'
+        rotulos += (f'<line class="guia" pathLength="1"{d} x1="{cx:.0f}" y1="{cy:.0f}" x2="{ancho + 40:.0f}" y2="{y:.0f}"/>'
+                    f'<circle class="punto"{d} cx="{cx:.0f}" cy="{cy:.0f}" r="9"/>'
+                    f'<text class="rotulo"{d} x="{ancho + 56:.0f}" y="{y + 15:.0f}">{esc(nombre)}</text>')
     lista = ", ".join(nombres)
     return (f'<figure class="mapa-prov"><svg viewBox="0 0 {ancho + 380:.0f} {alto:.0f}" role="img" aria-label="Mapa de Argentina con las provincias de actuación resaltadas: {esc(lista)}">'
             f'{capas}{rotulos}</svg></figure>')
