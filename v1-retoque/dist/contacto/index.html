@@ -16,6 +16,7 @@
 <meta property="og:url" content="https://www.estudiograciosi.com/contacto/">
 <meta property="og:image" content="https://www.estudiograciosi.com/img/oficina-recepcion.jpg">
 
+<script>(function (d) { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("anim"); setTimeout(function () { if (!window.__animOk) d.classList.remove("anim"); }, 4000); } })(document.documentElement);</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -78,33 +79,94 @@
     sig.addEventListener('click', function () { pista.scrollBy({ left: paso(), behavior: suave() }); });
     pista.addEventListener('scroll', actualizar, { passive: true });
     window.addEventListener('resize', actualizar); actualizar();
-    if (cont.hasAttribute('data-auto')) {
-      // cambio automático cada 4 s; las flechas dan la vuelta; se pausa con el mouse, el foco, el toque y la pestaña oculta
-      var quieto = window.matchMedia('(prefers-reduced-motion: reduce)'), pausado = false, reloj = null;
-      var avanzar = function (d) {
-        var n = pista.children.length, i = Math.round(pista.scrollLeft / pista.clientWidth) + d;
-        i = (i + n) % n;
-        pista.scrollTo({ left: i * pista.clientWidth, behavior: i === 0 && d > 0 ? 'auto' : suave() });
-      };
-      prev.disabled = false; sig.disabled = false;
-      pista.removeEventListener('scroll', actualizar); window.removeEventListener('resize', actualizar);
-      prev.addEventListener('click', function (e) { e.stopImmediatePropagation(); avanzar(-1); reiniciar(); }, true);
-      sig.addEventListener('click', function (e) { e.stopImmediatePropagation(); avanzar(1); reiniciar(); }, true);
-      var iniciar = function () { detener(); if (!quieto.matches && !pausado) reloj = setInterval(function () { avanzar(1); }, 4000); };
-      var detener = function () { clearInterval(reloj); reloj = null; };
-      var reiniciar = iniciar;
-      var pausar = function (v) { pausado = v; v ? detener() : iniciar(); };
-      cont.addEventListener('mouseenter', function () { pausar(true); });
-      cont.addEventListener('mouseleave', function () { pausar(false); });
-      cont.addEventListener('focusin', function () { pausar(true); });
-      cont.addEventListener('focusout', function () { pausar(false); });
-      cont.addEventListener('touchstart', function () { pausar(true); }, { passive: true });
-      cont.addEventListener('touchend', function () { setTimeout(function () { pausar(false); }, 4000); }, { passive: true });
-      document.addEventListener('visibilitychange', function () { pausar(document.hidden); });
-      quieto.addEventListener('change', iniciar);
-      iniciar();
-    }
   });
+  var anim = document.documentElement.classList.contains('anim');
+  var quieto = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // Banners: cambio automático cada 4 s (lo marca la barra de progreso), título tipeado y zoom lento del fondo
+  var ban = document.querySelector('[data-banners]');
+  if (ban) {
+    var pista = ban.querySelector('[data-desliza]'), slides = ban.querySelectorAll('.banner'), barra = ban.querySelector('.barra i');
+    var actual = -1, token = 0, aviso = { mouse: false, foco: false, toque: false, oculto: false, fuera: false };
+    var preparar = function (h) {
+      if (h._chars) return h._chars;
+      var texto = h.textContent, frag = document.createDocumentFragment(), chars = [];
+      h.setAttribute('aria-label', texto);
+      texto.split(' ').forEach(function (pal, i) {
+        if (i) frag.appendChild(document.createTextNode(' '));
+        var w = document.createElement('span'); w.className = 'pal'; w.setAttribute('aria-hidden', 'true');
+        pal.split('').forEach(function (c) { var s = document.createElement('span'); s.className = 'tt'; s.textContent = c; w.appendChild(s); chars.push(s); });
+        frag.appendChild(w);
+      });
+      h.textContent = ''; h.appendChild(frag);
+      var cur = document.createElement('span'); cur.className = 'cur'; cur.setAttribute('aria-hidden', 'true');
+      h._chars = chars; h._cur = cur;
+      return chars;
+    };
+    var tipear = function (s) {
+      var h = s.querySelector('h1, h2'), chars = preparar(h), cur = h._cur, mio = ++token, i = 0;
+      s.classList.remove('listo');
+      chars.forEach(function (c) { c.classList.remove('v'); });
+      h.insertBefore(cur, h.firstChild);
+      var paso = function () {
+        if (mio !== token) return;
+        if (i < chars.length) {
+          chars[i].classList.add('v'); chars[i].parentNode.insertBefore(cur, chars[i].nextSibling); i++;
+          setTimeout(paso, 34);
+        } else {
+          s.classList.add('listo');
+          setTimeout(function () { if (mio === token && cur.parentNode) cur.parentNode.removeChild(cur); }, 1200);
+        }
+      };
+      paso();
+    };
+    var reiniciarBarra = function () { barra.style.animation = 'none'; void barra.offsetWidth; barra.style.animation = ''; };
+    var activar = function (n) {
+      if (n === actual) return;
+      var vieja = slides[actual]; actual = n;
+      if (vieja) setTimeout(function () { if (vieja !== slides[actual]) vieja.classList.remove('activo'); }, 800);
+      slides[n].classList.add('activo');
+      if (anim) { tipear(slides[n]); reiniciarBarra(); }
+    };
+    var ir = function (n, suave) {
+      pista.scrollTo({ left: n * pista.clientWidth, behavior: suave && !quieto.matches ? 'smooth' : 'auto' });
+      activar(n);
+    };
+    var total = slides.length;
+    ban.querySelector('[data-prev]').addEventListener('click', function () { ir((actual - 1 + total) % total, true); if (anim) reiniciarBarra(); });
+    ban.querySelector('[data-sig]').addEventListener('click', function () { ir((actual + 1) % total, true); if (anim) reiniciarBarra(); });
+    var fin = null;
+    pista.addEventListener('scroll', function () {
+      clearTimeout(fin);
+      fin = setTimeout(function () { activar(Math.round(pista.scrollLeft / pista.clientWidth)); }, 80);
+    }, { passive: true });
+    window.addEventListener('resize', function () { pista.scrollTo({ left: actual * pista.clientWidth, behavior: 'auto' }); });
+    if (anim) {
+      barra.addEventListener('animationend', function () { var n = (actual + 1) % total; ir(n, n !== 0); });
+      var pausar = function (k, v) { aviso[k] = v; ban.classList.toggle('pausa', aviso.mouse || aviso.foco || aviso.toque || aviso.oculto || aviso.fuera); };
+      ban.addEventListener('mouseenter', function () { pausar('mouse', true); });
+      ban.addEventListener('mouseleave', function () { pausar('mouse', false); });
+      ban.addEventListener('focusin', function () { pausar('foco', true); });
+      ban.addEventListener('focusout', function () { pausar('foco', false); });
+      ban.addEventListener('touchstart', function () { pausar('toque', true); }, { passive: true });
+      ban.addEventListener('touchend', function () { setTimeout(function () { pausar('toque', false); }, 2500); }, { passive: true });
+      document.addEventListener('visibilitychange', function () { pausar('oculto', document.hidden); });
+      if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { pausar('fuera', !es[0].isIntersecting); }, { threshold: 0.2 }).observe(ban);
+      ban.classList.add('auto');
+    }
+    ban.classList.add('lista');
+    activar(0);
+  }
+  // Secciones: aparición suave al bajar, una sola vez
+  var revs = document.querySelectorAll('.rev');
+  if (!anim || !('IntersectionObserver' in window)) {
+    revs.forEach(function (e) { e.classList.add('visto'); });
+  } else {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('visto'); io.unobserve(e.target); } });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    revs.forEach(function (e) { io.observe(e); });
+  }
+  window.__animOk = true;
 })();
 </script>
 </body>

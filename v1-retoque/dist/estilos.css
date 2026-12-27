@@ -13,6 +13,7 @@
   --pendiente-borde: #B98900;
   --sans: "Plus Jakarta Sans", "Helvetica Neue", Arial, sans-serif;
   --ancho: 1200px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);   /* salida fuerte para las animaciones */
   --margen: clamp(20px, 5vw, 56px);
   color-scheme: light;
 }
@@ -67,7 +68,7 @@ a { color: inherit; }
 .banners-pista { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .banners-pista::-webkit-scrollbar { display: none; }
 .banner { position: relative; flex: 0 0 100%; scroll-snap-align: start; display: grid; min-height: clamp(460px, 43vw, 600px); }
-.banner picture { position: absolute; inset: 0; }
+.banner picture { position: absolute; inset: 0; overflow: hidden; }
 .banner img { width: 100%; height: 100%; object-fit: cover; object-position: right top; }
 .banner .texto { grid-area: 1 / 1; align-self: center; z-index: 1; width: 100%; max-width: calc(var(--ancho) + 2 * var(--margen)); margin: 0 auto; padding: 40px var(--margen) 104px; }
 .banner .texto > div { max-width: min(520px, 42vw); }
@@ -103,8 +104,9 @@ a { color: inherit; }
 .carrusel { display: flex; gap: 32px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
 .carrusel::-webkit-scrollbar { display: none; }
 .tarjeta { position: relative; flex: 0 0 calc((100% - 64px) / 3); scroll-snap-align: start; text-align: center; display: flex; flex-direction: column; min-width: 0; }
-.tarjeta img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; margin-bottom: 28px; background: var(--fondo-suave); }
-.tarjeta h3 { font-size: 24px; font-weight: 700; margin-bottom: 14px; }
+.foto-t { overflow: hidden; margin-bottom: 28px; background: var(--fondo-suave); }
+.tarjeta img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+.tarjeta h3 { position: relative; font-size: 24px; font-weight: 700; margin-bottom: 14px; }
 .tarjeta p { font-size: 16px; line-height: 1.7; color: var(--texto); margin-bottom: 24px; flex: 1; }
 .tarjeta .mas { justify-content: center; }
 @media (max-width: 1000px) { .tarjeta { flex-basis: calc((100% - 32px) / 2); } }
@@ -162,7 +164,7 @@ a { color: inherit; }
 a, button { -webkit-tap-highlight-color: transparent; }
 .boton:active, .flechas button:active:not(:disabled), .abrir-menu:active { transform: scale(0.97); }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } .tarjeta:hover img { transform: none !important; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Ícono de WhatsApp junto a cada número */
@@ -171,3 +173,44 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .datos p { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .datos .wa { color: var(--navy); }
 .pie .wa { justify-content: center; }
+
+/* ---------- Animaciones (etapa 1) ----------
+   Solo se activan con la clase .anim, que pone un script del encabezado cuando la persona no pidió reducir el movimiento.
+   Sin script o con movimiento reducido, todo el texto se ve de entrada. Se animan solo transform y opacity. */
+
+/* Tarjetas de Áreas de práctica: zoom leve de la foto, línea bajo el título y avance de la flecha (solo con mouse o teclado) */
+.tarjeta img { transition: transform 700ms var(--ease); }
+.tarjeta h3::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 44px; height: 2px; background: var(--navy); transform: translateX(-50%) scaleX(0); transition: transform 350ms var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .tarjeta:hover img { transform: scale(1.05); }
+  .tarjeta:hover h3::after { transform: translateX(-50%) scaleX(1); }
+  .tarjeta:hover .mas::after { transform: translateX(6px); }
+}
+.tarjeta:focus-within h3::after { transform: translateX(-50%) scaleX(1); }
+.tarjeta:focus-within .mas::after { transform: translateX(6px); }
+
+/* Banners: el título se escribe con un cursor fino y después entran el párrafo y el enlace */
+.pal { display: inline-block; white-space: nowrap; }
+.cur { display: inline-block; width: 2px; height: .8em; margin-left: 2px; vertical-align: -0.04em; background: currentColor; animation: parpadeo 900ms steps(1) infinite; }
+@keyframes parpadeo { 50% { opacity: 0; } }
+.anim .banners:not(.lista) .banner h1, .anim .banners:not(.lista) .banner h2 { opacity: 0; }
+.anim .banner .tt { opacity: 0; }
+.anim .banner .tt.v { opacity: 1; }
+.anim .banner .texto p, .anim .banner .texto .mas { opacity: 0; transform: translateY(8px); transition: opacity 500ms var(--ease), transform 500ms var(--ease); }
+.anim .banner.listo .texto p, .anim .banner.listo .texto .mas { opacity: 1; transform: none; }
+.anim .banner.listo .texto .mas { transition-delay: 120ms; }
+
+/* Banners: zoom muy lento del fondo y barra fina de progreso hacia el próximo mensaje */
+.anim .banner img { transform-origin: 75% 30%; }
+.anim .banner.activo img { animation: zoom 10s ease-out forwards; }
+@keyframes zoom { from { transform: scale(1); } to { transform: scale(1.06); } }
+.barra { display: none; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(16, 40, 77, .12); }
+.anim .barra { display: block; }
+.barra i { position: absolute; inset: 0; background: var(--navy); transform: scaleX(0); transform-origin: left; }
+.anim .banners.auto .barra i { animation: progreso 4s linear forwards; }
+.anim .banners.pausa .barra i, .anim .banners.pausa .banner.activo img { animation-play-state: paused; }
+@keyframes progreso { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Secciones: aparición suave al bajar, una sola vez */
+.anim .rev { opacity: 0; transform: translateY(16px); transition: opacity 600ms var(--ease), transform 600ms var(--ease); }
+.anim .rev.visto { opacity: 1; transform: none; }
