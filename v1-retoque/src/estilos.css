@@ -249,18 +249,3 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .anim .rev.visto .punto, .anim .rev.visto .rotulo { animation: aparece 450ms var(--ease) calc(var(--d, 0s) + 800ms) forwards; }
 @keyframes aparece { to { opacity: 1; } }
 @media (hover: hover) and (pointer: fine) { .prov.activa:hover { filter: brightness(1.35); } }
-
-/* ---------- Efectos del mouse sobre los banners ---------- */
-/* Profundidad: la foto (un poco más grande para no mostrar bordes) y el texto se desplazan apenas en sentidos opuestos */
-.ef-prof .banner picture img { position: absolute; left: -14px; top: -14px; width: calc(100% + 28px); height: calc(100% + 28px); max-width: none; translate: var(--px, 0px) var(--py, 0px); }
-.ef-prof .banner .texto > div { translate: var(--tx, 0px) var(--ty, 0px); }
-/* Vidrio empañado: la neblina acompaña el zoom lento de la foto para que coincidan */
-.anim .ef-vid .banner.activo .rastro { transform-origin: 75% 30%; animation: zoom 10s ease-out forwards; }
-.anim .ef-vid.pausa .banner.activo .rastro { animation-play-state: paused; }
-
-/* Selector de efectos: existe solo en la vista previa */
-.sel-efecto { position: fixed; z-index: 60; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: rgba(46, 48, 51, .94); color: #fff; font: 600 13px var(--sans); border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
-.sel-efecto span { padding: 0 8px; opacity: .8; }
-.sel-efecto button { font: inherit; color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
-.sel-efecto button[aria-pressed="true"] { background: #fff; color: var(--navy); border-color: #fff; }
-@media (hover: none) { .sel-efecto { display: none; } }

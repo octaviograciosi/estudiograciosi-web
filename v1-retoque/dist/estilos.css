@@ -214,3 +214,38 @@ a, button { -webkit-tap-highlight-color: transparent; }
 /* Secciones: aparición suave al bajar, una sola vez */
 .anim .rev { opacity: 0; transform: translateY(16px); transition: opacity 600ms var(--ease), transform 600ms var(--ease); }
 .anim .rev.visto { opacity: 1; transform: none; }
+
+/* ---------- Animaciones (etapa 2) ---------- */
+
+/* Encabezado: al bajar se desplaza un poco hacia arriba (queda más bajo), el logo se achica y el fondo pasa a vidrio.
+   Solo transform y fondo; el espacio que ocupa en la página no cambia, así el contenido no salta. */
+.anim .encabezado { transition: transform 300ms var(--ease), background-color 300ms, box-shadow 300ms; }
+.anim .encabezado .contenedor { transition: transform 300ms var(--ease); }
+.anim .marca img { transition: transform 300ms var(--ease); transform-origin: left center; }
+.anim .encabezado.reducido { transform: translateY(-14px); background-color: rgba(255, 255, 255, .86); box-shadow: 0 8px 24px rgba(16, 40, 77, .07); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
+.anim .encabezado.reducido .contenedor { transform: translateY(7px); }
+.anim .encabezado.reducido .marca img { transform: scale(.86); }
+@media (max-width: 880px) { .anim .encabezado.reducido { transform: translateY(-10px); } .anim .encabezado.reducido .contenedor { transform: translateY(5px); } }
+
+/* Menú: el subrayado crece desde la izquierda */
+@media (min-width: 881px) {
+  .anim .menu a { border-bottom: 0; background: linear-gradient(var(--navy), var(--navy)) left bottom / 0 2px no-repeat; transition: background-size 260ms var(--ease); }
+  .anim .menu a[aria-current="page"] { background-size: 100% 2px; }
+}
+@media (min-width: 881px) and (hover: hover) { .anim .menu a:hover { background-size: 100% 2px; } }
+
+/* Banners: rastro de luz tenue que sigue al mouse (lo dibuja un script en un lienzo detrás del texto) */
+.rastro { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+@media (max-width: 760px) { .rastro { display: none; } }
+
+/* Mapa de cobertura: las provincias se encienden una por una desde Chaco y las líneas se dibujan hasta cada nombre */
+.anim .prov.activa { fill: #DDE2EA; }
+.anim .rev.visto .prov.activa { animation: pintar 650ms var(--ease) var(--d, 0s) forwards; }
+@keyframes pintar { from { fill: #DDE2EA; } to { fill: var(--navy); } }
+.anim .guia { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.anim .rev.visto .guia { animation: trazo 550ms var(--ease) calc(var(--d, 0s) + 450ms) forwards; }
+@keyframes trazo { to { stroke-dashoffset: 0; } }
+.anim .punto, .anim .rotulo { opacity: 0; }
+.anim .rev.visto .punto, .anim .rev.visto .rotulo { animation: aparece 450ms var(--ease) calc(var(--d, 0s) + 800ms) forwards; }
+@keyframes aparece { to { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .prov.activa:hover { filter: brightness(1.35); } }
