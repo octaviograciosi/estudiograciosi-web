@@ -249,14 +249,14 @@ SCRIPT = """<script>
     window.addEventListener('scroll', function () { if (!esperando) { esperando = true; requestAnimationFrame(medir); } }, { passive: true });
     medir();
   }
-  // Banners: ondas de agua muy sutiles que se abren donde pasa el mouse (solo con mouse y sin reducir movimiento)
+  // Banners: un haz de luz muy tenue, del tamaño del cursor, que deja un rastro corto como un reflejo sobre mármol
+  // (solo con mouse y sin reducir movimiento)
   if (ban && anim && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
     var lienzos = [].map.call(slides, function (s) {
       var c = document.createElement('canvas'); c.className = 'rastro'; c.setAttribute('aria-hidden', 'true');
       s.insertBefore(c, s.querySelector('.texto')); return c;
     });
-    var ondas = [], raf = 0, VIDA = 1500, ultima = null;
-    var salida = function (t) { return 1 - Math.pow(1 - t, 3); };
+    var pts = [], raf = 0, VIDA = 620, ultimo = null;
     var pintar = function (ahora) {
       raf = 0;
       var c = lienzos[actual], r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -264,34 +264,28 @@ SCRIPT = """<script>
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       var ctx = c.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
-      ondas = ondas.filter(function (o) { return ahora - o.t < VIDA && o.c === c; });
-      ondas.forEach(function (o) {
-        var t = (ahora - o.t) / VIDA, rad = 6 + 78 * salida(t), a = Math.pow(1 - t, 1.7);
-        // anillo claro y, apenas por dentro, una sombra fina: da la sensación de relieve de una gota sobre el agua
-        ctx.lineWidth = 1.4 - 0.7 * t;
-        ctx.strokeStyle = 'rgba(255,255,255,' + (0.62 * a).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(o.x, o.y, rad, 0, 6.2832); ctx.stroke();
-        ctx.strokeStyle = 'rgba(16,40,77,' + (0.13 * a).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(rad - 2.6, 1), 0, 6.2832); ctx.stroke();
-        if (t > 0.12) {   // segundo anillo más chico y más tenue, como el eco de la onda
-          var t2 = (t - 0.12) / 0.88, rad2 = 4 + 52 * salida(t2), a2 = Math.pow(1 - t2, 1.9) * 0.55;
-          ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 * a2).toFixed(3) + ')'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.arc(o.x, o.y, rad2, 0, 6.2832); ctx.stroke();
-        }
+      pts = pts.filter(function (p) { return ahora - p.t < VIDA && p.c === c; });
+      pts.forEach(function (p) {
+        var edad = (ahora - p.t) / VIDA, a = (1 - edad) * (1 - edad), rad = 20 - 11 * edad;
+        var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
+        g.addColorStop(0, 'rgba(255,255,255,' + (0.26 * a).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, 6.2832); ctx.fill();
       });
-      if (ondas.length) raf = requestAnimationFrame(pintar); else ctx.clearRect(0, 0, r.width, r.height);
+      if (pts.length) raf = requestAnimationFrame(pintar); else ctx.clearRect(0, 0, r.width, r.height);
     };
     ban.addEventListener('mousemove', function (e) {
       var c = lienzos[actual], r = c.getBoundingClientRect(), t = performance.now();
       var x = e.clientX - r.left, y = e.clientY - r.top;
-      // una onda nueva cada cierto recorrido: el mouse quieto no genera nada
-      if (ultima && ultima.c === c && Math.hypot(x - ultima.x, y - ultima.y) < 46) return;
-      ultima = { x: x, y: y, c: c };
-      ondas.push({ x: x, y: y, t: t, c: c });
-      if (ondas.length > 16) ondas.splice(0, ondas.length - 16);
+      if (ultimo && ultimo.c === c) {   // rellena el trayecto para que el rastro sea continuo
+        var dx = x - ultimo.x, dy = y - ultimo.y, n = Math.min(Math.floor(Math.hypot(dx, dy) / 7), 12);
+        for (var i = 1; i <= n; i++) pts.push({ x: ultimo.x + dx * i / (n + 1), y: ultimo.y + dy * i / (n + 1), t: t, c: c });
+      }
+      ultimo = { x: x, y: y, c: c };
+      pts.push({ x: x, y: y, t: t, c: c });
+      if (pts.length > 70) pts.splice(0, pts.length - 70);
       if (!raf) raf = requestAnimationFrame(pintar);
     }, { passive: true });
-    ban.addEventListener('mouseleave', function () { ultima = null; });
+    ban.addEventListener('mouseleave', function () { ultimo = null; });
   }
   // Secciones: aparición suave al bajar, una sola vez
   var revs = document.querySelectorAll('.rev');
