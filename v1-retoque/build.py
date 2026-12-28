@@ -249,6 +249,56 @@ SCRIPT = """<script>
     window.addEventListener('scroll', function () { if (!esperando) { esperando = true; requestAnimationFrame(medirScroll); } }, { passive: true });
     medirScroll();
   }
+  // Profundidad en el banner de la Justicia: la foto está separada en fondo, estatua y balanza, y se mueven apenas
+  // en sentidos distintos según el mouse; la balanza se mece como un péndulo. Solo con mouse, pantalla ancha y sin reducir movimiento.
+  if (ban && anim && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 761px)').matches) {
+    var conCapas = [].filter.call(slides, function (s) { return s.hasAttribute('data-capas'); });
+    var armarCapas = function () { conCapas.forEach(function (s) {
+      var cfg = JSON.parse(s.getAttribute('data-capas')), pic = s.querySelector('picture'), img = pic.querySelector('img');
+      var cont = document.createElement('div'); cont.className = 'capas'; cont.setAttribute('aria-hidden', 'true');
+      var hacer = function (src, clase, p) {
+        var i = new Image(); i.className = 'capa ' + clase; i.alt = ''; i.decoding = 'async'; i.src = src;
+        if (p) { i.style.left = p[0] + '%'; i.style.top = p[1] + '%'; i.style.width = p[2] + '%'; }
+        return i;
+      };
+      var fondo = hacer(cfg.fondo, 'c-fondo'), est = hacer(cfg.estatua[0], 'c-est', cfg.estatua.slice(1)), bal = hacer(cfg.balanza[0], 'c-bal', cfg.balanza.slice(1));
+      bal.style.transformOrigin = cfg.pivote;
+      cont.appendChild(fondo); cont.appendChild(est); cont.appendChild(bal); pic.appendChild(cont);
+      var ajustar = function () {   // misma geometría que object-fit: cover con la posición de la foto original
+        var r = pic.getBoundingClientRect(), p = getComputedStyle(img).objectPosition.split(' '), py = parseFloat(p[1]) / 100;
+        var w = Math.max(r.width, r.height * cfg.ratio), h = w / cfg.ratio;
+        cont.style.width = w + 'px'; cont.style.height = h + 'px'; cont.style.left = (r.width - w) + 'px'; cont.style.top = ((r.height - h) * py) + 'px';
+      };
+      var listas = 0;
+      [fondo, est, bal].forEach(function (i) { i.addEventListener('load', function () { if (++listas === 3) { ajustar(); s.classList.add('con-capas'); } }); });
+      window.addEventListener('resize', ajustar);
+      var texto = s.querySelector('.texto > div'), obj = { x: 0, y: 0 }, cur = { x: 0, y: 0 }, pen = 0, raf = 0;
+      var poner = function () {
+        fondo.style.translate = (-cur.x * 3).toFixed(2) + 'px ' + (-cur.y * 1.5).toFixed(2) + 'px';
+        est.style.translate = (-cur.x * 8).toFixed(2) + 'px ' + (-cur.y * 4).toFixed(2) + 'px';
+        bal.style.translate = (-cur.x * 12).toFixed(2) + 'px ' + (-cur.y * 6).toFixed(2) + 'px';
+        bal.style.rotate = pen.toFixed(2) + 'deg';
+        texto.style.translate = (cur.x * 2.5).toFixed(2) + 'px ' + (cur.y * 1.5).toFixed(2) + 'px';
+      };
+      var bucle = function () {
+        raf = 0;
+        cur.x += (obj.x - cur.x) * 0.09; cur.y += (obj.y - cur.y) * 0.09;
+        pen += (obj.x * 3.4 - pen) * 0.045;   // la balanza reacciona más lento: se balancea
+        poner();
+        if (Math.abs(obj.x - cur.x) > 0.002 || Math.abs(obj.y - cur.y) > 0.002 || Math.abs(obj.x * 3.4 - pen) > 0.02) raf = requestAnimationFrame(bucle);
+      };
+      ban.addEventListener('mousemove', function (e) {
+        if (slides[actual] !== s || !s.classList.contains('con-capas')) return;
+        var r = pic.getBoundingClientRect();
+        obj.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+        obj.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+        if (!raf) raf = requestAnimationFrame(bucle);
+      }, { passive: true });
+      ban.addEventListener('mouseleave', function () { obj.x = obj.y = 0; if (!raf) raf = requestAnimationFrame(bucle); });
+    }); };
+    // las capas se piden cuando la página ya terminó de cargar, para no competir con la foto principal
+    if (document.readyState === 'complete') setTimeout(armarCapas, 300); else window.addEventListener('load', function () { setTimeout(armarCapas, 300); });
+  }
   // Secciones: aparición suave al bajar, una sola vez
   var revs = document.querySelectorAll('.rev');
   if (!anim || !('IntersectionObserver' in window)) {
@@ -347,6 +397,18 @@ FOTOS_AREA = {
 # Encuadre vertical de cada foto (por defecto, alineada arriba): números más altos muestran más de la parte de abajo
 POSICION_FOTO = {"banner-mapa-nea": "right 15%", "banner-justicia": "right 25%"}
 
+# Capas del banner de la Justicia (la foto separada en fondo, estatua y balanza para el efecto de profundidad).
+# Las posiciones son porcentajes de la foto original de 1792 x 1008 px; el pivote es el punto del que cuelga la balanza.
+CAPAS = {
+    "banner-justicia": {
+        "ratio": round(1792 / 1008, 5),
+        "fondo": "img/capas/justicia-fondo.webp",
+        "estatua": ["img/capas/justicia-estatua.webp", 61.04, 8.83, 30.75],
+        "balanza": ["img/capas/justicia-balanza.webp", 83.71, 29.86, 11.94],
+        "pivote": "50% -10%",
+    }
+}
+
 BANNERS = [
     # (imagen, alt, título, texto, enlace, destino); textos de los banners fijados por Octavio el 27/10/2026
     ("banner-estela", "Estela de piedra con una figura sentada y otra de pie, en relieve",
@@ -407,7 +469,16 @@ def cuerpo_inicio():
         carga = "" if n == 0 else ' loading="lazy"'
         pos = POSICION_FOTO.get(img)
         estilo = f' style="object-position: {pos}"' if pos else ""
-        banners += f"""<section class="banner" aria-roledescription="diapositiva" aria-label="{n + 1} de {len(BANNERS)}">
+        capas = CAPAS.get(img)
+        datos_capas = ""
+        if capas:
+            cfg = dict(capas)
+            for k in ("fondo",):
+                cfg[k] = asset(cfg[k])
+            for k in ("estatua", "balanza"):
+                cfg[k] = [asset(cfg[k][0])] + cfg[k][1:]
+            datos_capas = f" data-capas='{json.dumps(cfg)}'"
+        banners += f"""<section class="banner" aria-roledescription="diapositiva" aria-label="{n + 1} de {len(BANNERS)}"{datos_capas}>
   <picture><img src="{asset('img/' + img + '-1600.webp')}" srcset="{asset('img/' + img + '-800.webp')} 800w, {asset('img/' + img + '-1600.webp')} 1600w" sizes="100vw" width="1600" height="900" alt="{esc(alt)}"{carga}{estilo}></picture>
   <div class="texto"><div><{h}>{esc(titulo)}</{h}><p>{esc(texto)}</p><a class="mas" href="{href(dest)}">{esc(enl)}</a></div></div>
 </section>"""

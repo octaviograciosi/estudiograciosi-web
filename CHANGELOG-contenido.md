@@ -191,3 +191,5 @@
 ## 2026-12-29
 
 - Se saca el trazo de tinta del mouse sobre los banners, a pedido de Octavio. Quedan el resto de las animaciones (título tipeado, zoom lento y barra de progreso, tarjetas, aparición al bajar, encabezado con vidrio, subrayado del menú y mapa que se enciende).
+
+- Banner de la Justicia con profundidad (en vista previa, sin publicar): la foto se separó en tres capas (fondo, estatua con espada y balanza). Con el mouse, las capas se desplazan apenas en sentidos distintos y la balanza se mece como un péndulo desde la mano. Solo en pantallas anchas, con mouse y sin "reducir movimiento"; en el resto se ve la foto completa de siempre. Las capas se cargan después de que la página termina de cargar. Las capas se generaron a partir de la foto original; el fondo detrás de la estatua se reconstruyó automáticamente.
