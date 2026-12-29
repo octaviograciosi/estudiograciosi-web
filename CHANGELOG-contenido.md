@@ -191,3 +191,12 @@
 ## 2026-12-29
 
 - Se saca el trazo de tinta del mouse sobre los banners, a pedido de Octavio. Quedan el resto de las animaciones (título tipeado, zoom lento y barra de progreso, tarjetas, aparición al bajar, encabezado con vidrio, subrayado del menú y mapa que se enciende).
+
+## 2026-12-29 (sección Publicaciones, sin publicar)
+
+- En la rama `articulo/cobro-judicial-pagare-chaco`, pendiente de la aprobación de Octavio:
+  - Sección nueva `/publicaciones/`, con el listado y una página por artículo. Los textos viven en `v1-retoque/src/publicaciones/`. "Publicaciones" se suma al menú y al pie.
+  - Página de autor `/octavio-graciosi/`, solo con datos confirmados en `estudio.json`. El nombre del titular en el pie lleva a esa página.
+  - Autor, fecha de publicación y última revisión visibles, con datos estructurados `Article` y `ProfilePage`. `sitemap.xml` incluye las páginas nuevas.
+  - La redirección de `/blog` pasa de Inicio a `/publicaciones/`.
+  - Primer artículo: "¿Cómo se cobra judicialmente un pagaré en el Chaco?". Al publicarlo hay que actualizar las fechas `publicado` y `revisado`.

@@ -245,3 +245,25 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .anim .rev.visto .punto, .anim .rev.visto .rotulo { animation: aparece 450ms var(--ease) calc(var(--d, 0s) + 800ms) forwards; }
 @keyframes aparece { to { opacity: 1; } }
 @media (hover: hover) and (pointer: fine) { .prov.activa:hover { filter: brightness(1.35); } }
+
+/* ---------- Publicaciones y página de autor ---------- */
+.lectura { max-width: calc(760px + 2 * var(--margen)); }
+.lectura h1 { font-size: clamp(32px, 4vw, 46px); text-wrap: balance; }
+.lectura .intro { margin-bottom: 48px; }
+.lectura .meta { font-size: 16px; color: var(--suave); margin-bottom: 10px; }
+.lectura .meta a, .prosa a { color: var(--navy); text-underline-offset: 3px; }
+.lectura .firma { margin-bottom: 40px; padding-bottom: 28px; border-bottom: 1px solid var(--linea); }
+.prosa h2 { font-size: clamp(23px, 2.4vw, 28px); margin: 48px 0 14px; }
+.prosa h2:first-child { margin-top: 0; }
+.prosa h3 { font-size: 19px; line-height: 1.35; margin: 28px 0 8px; }
+.prosa p { margin-bottom: 18px; }
+.prosa ul, .prosa ol { margin: 0 0 18px; padding-left: 24px; }
+.prosa li { margin-bottom: 10px; }
+.prosa li::marker { color: var(--navy); font-weight: 700; }
+.lista-art { list-style: none; margin: 0; padding: 0; }
+.lista-art li { padding-block: 28px; border-top: 1px solid var(--linea); }
+.lista-art li:last-child { border-bottom: 1px solid var(--linea); }
+.lista-art h2, .lista-art h3 { font-size: clamp(21px, 2.2vw, 26px); line-height: 1.25; margin: 6px 0 10px; }
+.lista-art a { text-decoration: none; }
+.lista-art a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.lectura .cierre { margin-top: 48px; }

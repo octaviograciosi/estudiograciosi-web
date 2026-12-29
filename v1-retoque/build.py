@@ -7,6 +7,7 @@ Uso:
 """
 import html
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -35,7 +36,7 @@ def enlace(destino):
     """'/' y '/contacto' en el sitio final; index.html y contacto.html en la vista previa."""
     if FINAL:
         return destino if destino == "/" else destino + "/"
-    return "index.html" if destino == "/" else destino.strip("/") + ".html"
+    return "index.html" if destino == "/" else destino.strip("/").replace("/", "-") + ".html"
 
 
 def asset(ruta):
@@ -46,11 +47,16 @@ def telefono_href(numero):
     return "".join(c for c in numero if c.isdigit() or c == "+")
 
 
+RUTA_AUTOR = "/octavio-graciosi"
+ID_AUTOR = DOMINIO + RUTA_AUTOR + "/#persona"
+
+
 def json_ld():
     dom = DATOS["domicilio"]
     ld = {
         "@context": "https://schema.org",
         "@type": "LegalService",
+        "@id": DOMINIO + "/#estudio-graciosi",
         "name": NOMBRE,
         "url": DOMINIO,
         "email": DATOS["correos"][0],
@@ -60,7 +66,7 @@ def json_ld():
         "areaServed": [{"@type": "State", "name": p["nombre"]} for p in DATOS["provincias"]],
         "knowsAbout": [a["nombre"] for a in DATOS["areasDePractica"]],
     }
-    ld["founder"] = {"@type": "Person", "name": DATOS["titular"], "jobTitle": "Abogado", "url": DOMINIO,
+    ld["founder"] = {"@type": "Person", "name": DATOS["titular"], "@id": ID_AUTOR, "jobTitle": "Abogado", "url": DOMINIO + RUTA_AUTOR + "/",
                      "worksFor": {"@type": "LegalService", "name": NOMBRE}}
     if not es_pendiente(dom["codigoPostal"]):
         ld["address"]["postalCode"] = dom["codigoPostal"]
@@ -74,6 +80,7 @@ MENU = [
     ("/#estudio", "El Estudio"),
     ("/#areas", "Áreas de práctica"),
     ("/#cobertura", "Cobertura"),
+    ("/publicaciones", "Publicaciones"),
     ("/contacto", "Contacto"),
 ]
 
@@ -128,7 +135,7 @@ def pie():
         for t in DATOS["telefonos"]
     ) + "".join(f'<li><a href="mailto:{esc(c)}">{esc(c)}</a></li>' for c in DATOS["correos"])
     dom = DATOS["domicilio"]
-    legal = f"Titular: {esc(DATOS['titular'])}<br>{esc(dom['calle'])}, {dato(dom['codigoPostal'])} {esc(dom['ciudad'])}, {esc(dom['provincia'])}."
+    legal = f"Titular: <a href=\"{enlace(RUTA_AUTOR)}\">{esc(DATOS['titular'])}</a><br>{esc(dom['calle'])}, {dato(dom['codigoPostal'])} {esc(dom['ciudad'])}, {esc(dom['provincia'])}."
     if cuit:
         legal += f"<br>CUIT {dato(cuit)}"
     return f"""<footer class="pie"><div class="contenedor">
@@ -268,8 +275,10 @@ SCRIPT = """<script>
 HEAD_ANIM = '''<script>(function (d) { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("anim"); setTimeout(function () { if (!window.__animOk) d.classList.remove("anim"); }, 4000); } })(document.documentElement);</script>'''
 
 
-def documento(ruta, titulo, descripcion, cuerpo):
+def documento(ruta, titulo, descripcion, cuerpo, ld=None, menu=None, tipo="website"):
+    # ld: datos estructurados propios de la página; menu: ítem del menú que se marca como actual
     revision = "" if FINAL else '<div class="revision"><div class="contenedor">Versión 1 · Vista previa del estilo nuevo. Borrador, no publicado.</div></div>\n'
+    ld_propio = f'\n<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False).replace("</", "<" + chr(92) + "/")}</script>' if ld else ""
     canonica = DOMINIO + ("/" if ruta == "/" else ruta + "/")
     return f"""<!doctype html>
 <html lang="es-AR">
@@ -281,7 +290,7 @@ def documento(ruta, titulo, descripcion, cuerpo):
 <meta name="author" content="{esc(NOMBRE)}">
 <link rel="canonical" href="{canonica}">
 <link rel="icon" href="{asset('favicon.svg')}" type="image/svg+xml">
-<meta property="og:type" content="website">
+<meta property="og:type" content="{tipo}">
 <meta property="og:locale" content="es_AR">
 <meta property="og:site_name" content="{esc(NOMBRE)}">
 <meta property="og:title" content="{esc(titulo)}">
@@ -294,11 +303,11 @@ def documento(ruta, titulo, descripcion, cuerpo):
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{asset('estilos.css')}">
-<script type="application/ld+json">{json_ld()}</script>
+<script type="application/ld+json">{json_ld()}</script>{ld_propio}
 </head>
 <body>
 <a class="salto" href="#contenido">Ir al contenido</a>
-{revision}{encabezado(ruta)}
+{revision}{encabezado(menu or ruta)}
 <main id="contenido">
 {cuerpo}
 </main>
@@ -470,10 +479,131 @@ def cuerpo_simple(titulo, texto):
 </div></section>"""
 
 
+# ---------- Publicaciones ----------
+# Cada artículo es un archivo .md en src/publicaciones/: datos arriba, una línea "---" y el texto.
+# El nombre del archivo es la dirección: /publicaciones/<nombre>/
+
+MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+
+
+def fecha_larga(iso):
+    a, m, d = iso.split("-")
+    return f"{int(d)} de {MESES[int(m) - 1]} de {a}"
+
+
+def en_linea(texto):
+    """Negrita y enlaces; los enlaces que empiezan con / son internos."""
+    t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc(texto))
+    return re.sub(r"\[(.+?)\]\((.+?)\)",
+                  lambda m: f'<a href="{href(m[2]) if m[2].startswith("/") else m[2]}">{m[1]}</a>', t)
+
+
+def a_html(texto):
+    """Formato mínimo: ## y ### títulos, listas con "- " o "1. ", y párrafos separados por una línea en blanco."""
+    salida = []
+    for bloque in re.split(r"\n\s*\n", texto.strip()):
+        lineas = bloque.split("\n")
+        if bloque.startswith("### "):
+            salida.append(f"<h3>{en_linea(bloque[4:])}</h3>")
+        elif bloque.startswith("## "):
+            salida.append(f"<h2>{en_linea(bloque[3:])}</h2>")
+        elif all(l.startswith("- ") for l in lineas):
+            salida.append("<ul>" + "".join(f"<li>{en_linea(l[2:])}</li>" for l in lineas) + "</ul>")
+        elif all(re.match(r"\d+\. ", l) for l in lineas):
+            salida.append("<ol>" + "".join(f"<li>{en_linea(l.split('. ', 1)[1])}</li>" for l in lineas) + "</ol>")
+        else:
+            salida.append(f"<p>{en_linea(' '.join(lineas))}</p>")
+    return "\n".join(salida)
+
+
+def leer_articulos():
+    articulos = []
+    for archivo in (RAIZ / "src" / "publicaciones").glob("*.md"):
+        cabecera, _, texto = archivo.read_text(encoding="utf-8").partition("\n---\n")
+        art = dict(l.split(": ", 1) for l in cabecera.splitlines() if l.strip())
+        art.update(ruta=f"/publicaciones/{archivo.stem}", texto=texto)
+        articulos.append(art)
+    return sorted(articulos, key=lambda a: (a["publicado"], a["ruta"]), reverse=True)
+
+
+def tiempo(iso):
+    return f'<time datetime="{iso}">{fecha_larga(iso)}</time>'
+
+
+def lista_articulos(articulos, nivel="h2"):
+    return '<ul class="lista-art">' + "".join(
+        f'<li><p class="meta">{tiempo(a["publicado"])}</p><{nivel}><a href="{enlace(a["ruta"])}">{esc(a["titulo"])}</a></{nivel}>'
+        f'<p>{esc(a["resumen"])}</p></li>' for a in articulos) + "</ul>"
+
+
+def cuerpo_publicaciones(articulos):
+    return f"""<section class="contacto"><div class="contenedor lectura">
+  <h1>Publicaciones</h1>
+  <p class="intro">Respuestas a consultas frecuentes sobre cobro judicial, derecho comercial y derecho laboral en la región.</p>
+  {lista_articulos(articulos)}
+  <p class="cierre"><a class="mas" href="{enlace('/contacto')}">Contacto</a></p>
+</div></section>"""
+
+
+def cuerpo_articulo(a):
+    return f"""<article class="contacto"><div class="contenedor lectura">
+  <p class="meta"><a href="{enlace('/publicaciones')}">Publicaciones</a></p>
+  <h1>{esc(a["titulo"])}</h1>
+  <p class="meta firma">Por <a rel="author" href="{enlace(RUTA_AUTOR)}">{esc(DATOS["titular"])}</a>, abogado.<br>Publicado el {tiempo(a["publicado"])}. Última revisión: {tiempo(a["revisado"])}.</p>
+  <div class="prosa">
+{a_html(a["texto"])}
+  </div>
+  <p class="cierre"><a class="boton" href="{enlace('/contacto')}">Contacto</a></p>
+</div></article>"""
+
+
+def ld_articulo(a):
+    url = DOMINIO + a["ruta"] + "/"
+    return {"@context": "https://schema.org", "@type": "Article", "headline": a["titulo"], "description": a["descripcion"],
+            "datePublished": a["publicado"], "dateModified": a["revisado"], "inLanguage": "es-AR", "url": url,
+            "mainEntityOfPage": url, "image": DOMINIO + "/img/oficina-recepcion.jpg",
+            "author": {"@type": "Person", "@id": ID_AUTOR, "name": DATOS["titular"], "url": DOMINIO + RUTA_AUTOR + "/"},
+            "publisher": {"@type": "LegalService", "@id": DOMINIO + "/#estudio-graciosi", "name": NOMBRE, "url": DOMINIO}}
+
+
+# ---------- Página de autor: solo datos confirmados en estudio.json ----------
+
+def cuerpo_autor(articulos):
+    dom = DATOS["domicilio"]
+    nombres = [p["nombre"] for p in DATOS["provincias"]]
+    areas = "".join(f'<li><a href="{href("/#" + x["id"])}">{esc(x["nombre"])}</a></li>' for x in DATOS["areasDePractica"])
+    return f"""<section class="contacto"><div class="contenedor lectura">
+  <h1>{esc(DATOS["titular"])}</h1>
+  <p class="intro">Abogado. Titular del {esc(NOMBRE)}, con sede en {esc(dom["ciudad"])}, {esc(dom["provincia"])}.</p>
+  <div class="prosa">
+    <h2>Áreas de práctica</h2>
+    <ul>{areas}</ul>
+    <h2>Provincias de actuación</h2>
+    <p>Matrícula habilitada en {esc(", ".join(nombres[:-1]))} y {esc(nombres[-1])}.</p>
+    <h2>Oficina</h2>
+    <p>{esc(dom["calle"])}, {esc(dom["codigoPostal"])} {esc(dom["ciudad"])}, {esc(dom["provincia"])}.</p>
+    <h2>Publicaciones</h2>
+  </div>
+  {lista_articulos(articulos, "h3")}
+  <p class="cierre"><a class="boton" href="{enlace('/contacto')}">Contacto</a></p>
+</div></section>"""
+
+
+def ld_autor():
+    dom = DATOS["domicilio"]
+    return {"@context": "https://schema.org", "@type": "ProfilePage", "url": DOMINIO + RUTA_AUTOR + "/",
+            "mainEntity": {"@type": "Person", "@id": ID_AUTOR, "name": DATOS["titular"], "jobTitle": "Abogado",
+                           "url": DOMINIO + RUTA_AUTOR + "/",
+                           "worksFor": {"@type": "LegalService", "@id": DOMINIO + "/#estudio-graciosi", "name": NOMBRE},
+                           "workLocation": {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": dom["ciudad"], "addressRegion": dom["provincia"], "addressCountry": "AR"}},
+                           "knowsAbout": [x["nombre"] for x in DATOS["areasDePractica"]]}}
+
+
 FAVICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#10284D"/><text x="32" y="43" font-family="Georgia, serif" font-size="30" fill="#fff" text-anchor="middle">EG</text></svg>"""
 
 
 def construir():
+    articulos = leer_articulos()
     paginas = [
         ("/", f"{NOMBRE} | {DATOS['titular']}, abogado en Resistencia, Chaco",
          f"Estudio del abogado {DATOS['titular']}, en Resistencia, Chaco. Gestión de carteras de cobranzas y recupero crediticio, derecho comercial, derecho laboral y factoring.",
@@ -481,14 +611,24 @@ def construir():
         ("/contacto", "Contacto | " + NOMBRE,
          f"Datos de contacto y formulario de consulta de {NOMBRE} y del abogado {DATOS['titular']}, Don Bosco 137, Resistencia, Chaco.",
          cuerpo_contacto()),
+        ("/publicaciones", "Publicaciones | " + NOMBRE,
+         f"Artículos del {NOMBRE} sobre cobro judicial, juicio ejecutivo, derecho comercial y derecho laboral en el Chaco y la región.",
+         cuerpo_publicaciones(articulos)),
+        (RUTA_AUTOR, f"{DATOS['titular']}, abogado | " + NOMBRE,
+         f"{DATOS['titular']}, abogado, titular del {NOMBRE} en Resistencia, Chaco. Áreas de práctica, provincias de actuación y publicaciones.",
+         cuerpo_autor(articulos), {"ld": ld_autor()}),
+    ] + [
+        (a["ruta"], f"{a['titulo']} | {NOMBRE}", a["descripcion"], cuerpo_articulo(a),
+         {"ld": ld_articulo(a), "menu": "/publicaciones", "tipo": "article"})
+        for a in articulos
     ]
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
     SALIDA.mkdir()
-    for ruta, titulo, desc, cuerpo in paginas:
-        destino = SALIDA / ("index.html" if ruta == "/" else (ruta.strip("/") + "/index.html" if FINAL else ruta.strip("/") + ".html"))
+    for ruta, titulo, desc, cuerpo, *extra in paginas:
+        destino = SALIDA / ("index.html" if ruta == "/" else (ruta.strip("/") + "/index.html" if FINAL else enlace(ruta)))
         destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_text(documento(ruta, titulo, desc, cuerpo), encoding="utf-8")
+        destino.write_text(documento(ruta, titulo, desc, cuerpo, **(extra[0] if extra else {})), encoding="utf-8")
     gracias = documento("/gracias", "Consulta enviada | " + NOMBRE, "Confirmación de envío del formulario de consulta.",
                         cuerpo_simple("Consulta enviada", "La consulta se envió correctamente al Estudio."))
     error = documento("/404", "Página no encontrada | " + NOMBRE, "La página buscada no existe.",
